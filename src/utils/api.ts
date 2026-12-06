@@ -5,12 +5,21 @@ import type {
   PlaceSuggestion,
   ServerConfigResponse,
 } from '../../shared/types';
+import {
+  browserAutocomplete,
+  browserGeocodeBatch,
+  browserOptimizeRoute,
+  browserPlaceDetails,
+  browserReverseGeocode,
+} from './browserProviders';
 import type { ParsedWhatsAppLine } from './whatsappParser';
 
 const STORAGE_GOOGLE_KEY = 'monit_hachama_google_api_key';
 const STORAGE_NAV_APP = 'monit_hachama_preferred_nav';
 
 export type PreferredNavApp = 'waze' | 'google';
+
+let backendAvailable: boolean | null = null;
 
 export function getStoredGoogleApiKey(): string {
   try {
@@ -63,67 +72,111 @@ function buildHeaders(extra?: Record<string, string>): HeadersInit {
 }
 
 export async function fetchServerConfig(): Promise<ServerConfigResponse> {
-  const res = await fetch('/api/config');
-  if (!res.ok) return { hasServerGoogleKey: false };
-  return (await res.json()) as ServerConfigResponse;
+  try {
+    const res = await fetch('/api/config');
+    const contentType = res.headers.get('content-type') || '';
+    if (!res.ok || !contentType.includes('application/json')) {
+      backendAvailable = false;
+      return { hasServerGoogleKey: false };
+    }
+    backendAvailable = true;
+    return (await res.json()) as ServerConfigResponse;
+  } catch {
+    backendAvailable = false;
+    return { hasServerGoogleKey: false };
+  }
+}
+
+async function shouldUseBackend(): Promise<boolean> {
+  if (backendAvailable === null) {
+    await fetchServerConfig();
+  }
+  return backendAvailable === true;
 }
 
 export async function fetchAutocomplete(query: string): Promise<PlaceSuggestion[]> {
-  const res = await fetch(`/api/autocomplete?q=${encodeURIComponent(query)}`, {
-    headers: buildHeaders(),
-  });
-  if (!res.ok) return [];
-  const data = (await res.json()) as { suggestions?: PlaceSuggestion[] };
-  return data.suggestions || [];
+  if (await shouldUseBackend()) {
+    try {
+      const res = await fetch(`/api/autocomplete?q=${encodeURIComponent(query)}`, {
+        headers: buildHeaders(),
+      });
+      if (res.ok) {
+        const data = (await res.json()) as { suggestions?: PlaceSuggestion[] };
+        return data.suggestions || [];
+      }
+    } catch {
+      // Fall through to browser provider
+    }
+  }
+  return browserAutocomplete(query, getStoredGoogleApiKey() || undefined);
 }
 
 export async function fetchPlaceDetails(
   placeId: string
 ): Promise<{ address: string; lat: number; lng: number }> {
-  const res = await fetch(`/api/place-details?placeId=${encodeURIComponent(placeId)}`, {
-    headers: buildHeaders(),
-  });
-  if (!res.ok) {
-    throw new Error('לא ניתן לטעון את פרטי הכתובת');
+  if (await shouldUseBackend()) {
+    const res = await fetch(`/api/place-details?placeId=${encodeURIComponent(placeId)}`, {
+      headers: buildHeaders(),
+    });
+    if (res.ok) return (await res.json()) as { address: string; lat: number; lng: number };
   }
-  return (await res.json()) as { address: string; lat: number; lng: number };
+  return browserPlaceDetails(placeId, getStoredGoogleApiKey());
 }
 
 export async function fetchReverseGeocode(lat: number, lng: number): Promise<string> {
-  const res = await fetch(`/api/reverse-geocode?lat=${lat}&lng=${lng}`, {
-    headers: buildHeaders(),
-  });
-  if (!res.ok) return `${lat.toFixed(5)}, ${lng.toFixed(5)}`;
-  const data = (await res.json()) as { address?: string };
-  return data.address || `${lat.toFixed(5)}, ${lng.toFixed(5)}`;
+  if (await shouldUseBackend()) {
+    try {
+      const res = await fetch(`/api/reverse-geocode?lat=${lat}&lng=${lng}`, {
+        headers: buildHeaders(),
+      });
+      if (res.ok) {
+        const data = (await res.json()) as { address?: string };
+        if (data.address) return data.address;
+      }
+    } catch {
+      // Fall through
+    }
+  }
+  return browserReverseGeocode(lat, lng);
 }
 
 export async function fetchGeocodeBatch(
   items: ParsedWhatsAppLine[]
 ): Promise<GeocodeBatchItemResult[]> {
-  const res = await fetch('/api/geocode-batch', {
-    method: 'POST',
-    headers: buildHeaders(),
-    body: JSON.stringify({ items }),
-  });
-  if (!res.ok) {
-    throw new Error('שגיאה בפענוח הכתובות');
+  if (await shouldUseBackend()) {
+    try {
+      const res = await fetch('/api/geocode-batch', {
+        method: 'POST',
+        headers: buildHeaders(),
+        body: JSON.stringify({ items }),
+      });
+      if (res.ok) {
+        const data = (await res.json()) as { results?: GeocodeBatchItemResult[] };
+        return data.results || [];
+      }
+    } catch {
+      // Fall through
+    }
   }
-  const data = (await res.json()) as { results?: GeocodeBatchItemResult[] };
-  return data.results || [];
+  return browserGeocodeBatch(items, getStoredGoogleApiKey() || undefined);
 }
 
 export async function fetchOptimizeRoute(
   payload: OptimizeRouteRequest
 ): Promise<OptimizeRouteResponse> {
-  const res = await fetch('/api/optimize', {
-    method: 'POST',
-    headers: buildHeaders(),
-    body: JSON.stringify(payload),
-  });
-  const data = await res.json();
-  if (!res.ok) {
-    throw new Error(data?.error || 'שגיאה בחישוב המסלול');
+  if (await shouldUseBackend()) {
+    try {
+      const res = await fetch('/api/optimize', {
+        method: 'POST',
+        headers: buildHeaders(),
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json();
+      if (res.ok) return data as OptimizeRouteResponse;
+      throw new Error(data?.error || 'שגיאה בחישוב המסלול');
+    } catch (err) {
+      if (backendAvailable) throw err;
+    }
   }
-  return data as OptimizeRouteResponse;
+  return browserOptimizeRoute(payload, getStoredGoogleApiKey() || undefined);
 }
