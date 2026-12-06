@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <rect width="512" height="512" rx="112" fill="#0f1419"/>
+  <rect x="44" y="44" width="424" height="424" rx="84" fill="#182028" stroke="#f5b800" stroke-width="14"/>
+  <!-- Route curve -->
+  <path d="M132 364 C132 270, 380 270, 380 156" fill="none" stroke="#f5b800" stroke-width="26" stroke-linecap="round" stroke-dasharray="1 0"/>
+  <!-- Start dot -->
+  <circle cx="132" cy="364" r="28" fill="#10b981" stroke="#0f1419" stroke-width="10"/>
+  <!-- Mid stop -->
+  <circle cx="256" cy="260" r="24" fill="#f5b800" stroke="#0f1419" stroke-width="10"/>
+  <!-- Destination pin -->
+  <circle cx="380" cy="156" r="32" fill="#f5b800" stroke="#0f1419" stroke-width="10"/>
+  <circle cx="380" cy="156" r="10" fill="#0f1419"/>
+</svg>
