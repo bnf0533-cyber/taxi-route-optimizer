@@ -21,10 +21,23 @@ import {
   googlePlaceDetails,
   googleReverseGeocode,
 } from './googleProvider.js';
+import {
+  tomtomAutocomplete,
+  tomtomGeocode,
+  tomtomOptimizeRoute,
+  tomtomReverseGeocode,
+} from '../src/utils/tomtomProvider.js';
 
 const app = express();
 app.use(cors());
 app.use(express.json({ limit: '1mb' }));
+
+function resolveTomTomApiKey(req: express.Request): string | undefined {
+  const headerKey = req.header('x-tomtom-api-key')?.trim();
+  if (headerKey) return headerKey;
+  const envKey = process.env.TOMTOM_API_KEY?.trim();
+  return envKey || undefined;
+}
 
 function resolveGoogleApiKey(req: express.Request): string | undefined {
   const headerKey = req.header('x-google-api-key')?.trim();
@@ -36,6 +49,7 @@ function resolveGoogleApiKey(req: express.Request): string | undefined {
 app.get('/api/config', (_req, res) => {
   const payload: ServerConfigResponse = {
     hasServerGoogleKey: Boolean(process.env.GOOGLE_MAPS_API_KEY?.trim()),
+    hasServerTomTomKey: Boolean(process.env.TOMTOM_API_KEY?.trim()),
   };
   res.json(payload);
 });
@@ -45,6 +59,19 @@ app.get('/api/autocomplete', async (req, res) => {
   if (q.length < 2) {
     res.json({ suggestions: [] });
     return;
+  }
+
+  const tomtomKey = resolveTomTomApiKey(req);
+  if (tomtomKey) {
+    try {
+      const suggestions = await tomtomAutocomplete(q, tomtomKey);
+      if (suggestions.length > 0) {
+        res.json({ suggestions, provider: 'tomtom' });
+        return;
+      }
+    } catch (err) {
+      console.warn('TomTom autocomplete failed, falling back:', err);
+    }
   }
 
   const googleKey = resolveGoogleApiKey(req);
@@ -86,6 +113,17 @@ app.get('/api/reverse-geocode', async (req, res) => {
     return;
   }
 
+  const tomtomKey = resolveTomTomApiKey(req);
+  if (tomtomKey) {
+    try {
+      const address = await tomtomReverseGeocode(lat, lng, tomtomKey);
+      res.json({ address, provider: 'tomtom' });
+      return;
+    } catch {
+      // Fallback
+    }
+  }
+
   const googleKey = resolveGoogleApiKey(req);
   if (googleKey) {
     try {
@@ -115,6 +153,7 @@ app.post('/api/geocode-batch', async (req, res) => {
     return;
   }
 
+  const tomtomKey = resolveTomTomApiKey(req);
   const googleKey = resolveGoogleApiKey(req);
   const results: GeocodeBatchItemResult[] = [];
 
@@ -122,7 +161,15 @@ app.post('/api/geocode-batch', async (req, res) => {
     const item = items[i];
     let resolved: { address: string; lat: number; lng: number } | null = null;
 
-    if (googleKey) {
+    if (tomtomKey) {
+      try {
+        resolved = await tomtomGeocode(item.query, tomtomKey);
+      } catch {
+        resolved = null;
+      }
+    }
+
+    if (!resolved && googleKey) {
       try {
         resolved = await googleGeocode(item.query, googleKey);
       } catch {
@@ -131,7 +178,6 @@ app.post('/api/geocode-batch', async (req, res) => {
     }
 
     if (!resolved) {
-      // Polite throttle for Nominatim when geocoding multiple lines
       if (i > 0) {
         await new Promise((r) => setTimeout(r, 350));
       }
@@ -165,7 +211,25 @@ app.post('/api/optimize', async (req, res) => {
     return;
   }
 
+  const tomtomKey = resolveTomTomApiKey(req);
   const googleKey = resolveGoogleApiKey(req);
+
+  if (tomtomKey) {
+    try {
+      const result = await tomtomOptimizeRoute(body.start, body.stops, body.end, tomtomKey);
+      res.json(result);
+      return;
+    } catch (err) {
+      console.warn('TomTom optimize failed, falling back:', err);
+      if (!googleKey) {
+        const fallback = await freeOptimizeRoute(body.start, body.stops, body.end);
+        fallback.warning =
+          'לא ניתן היה להתחבר ל-TomTom API (בדוק את המפתח בהגדרות) — המסלול חושב במנוע החינמי.';
+        res.json(fallback);
+        return;
+      }
+    }
+  }
 
   if (googleKey && body.preferGoogle !== false) {
     try {

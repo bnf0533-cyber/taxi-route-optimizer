@@ -1,27 +1,41 @@
 import { useState } from 'react';
-import { KeyRound, Navigation, Settings, X } from 'lucide-react';
+import { ExternalLink, KeyRound, Navigation, Settings, Sparkles, X } from 'lucide-react';
 import {
   getPreferredNavApp,
   getStoredGoogleApiKey,
+  getStoredTomTomApiKey,
   setPreferredNavApp,
   setStoredGoogleApiKey,
+  setStoredTomTomApiKey,
   type PreferredNavApp,
 } from '../utils/api';
 
 interface SettingsModalProps {
   hasServerGoogleKey: boolean;
+  hasServerTomTomKey: boolean;
   onClose: () => void;
-  onSaved: (preferredNav: PreferredNavApp, hasClientKey: boolean) => void;
+  onSaved: (
+    preferredNav: PreferredNavApp,
+    hasClientTomTomKey: boolean,
+    hasClientGoogleKey: boolean
+  ) => void;
 }
 
-export function SettingsModal({ hasServerGoogleKey, onClose, onSaved }: SettingsModalProps) {
-  const [apiKey, setApiKey] = useState(getStoredGoogleApiKey);
+export function SettingsModal({
+  hasServerGoogleKey,
+  hasServerTomTomKey,
+  onClose,
+  onSaved,
+}: SettingsModalProps) {
+  const [tomtomKey, setTomtomKey] = useState(getStoredTomTomApiKey);
+  const [googleKey, setGoogleKey] = useState(getStoredGoogleApiKey);
   const [navApp, setNavApp] = useState<PreferredNavApp>(getPreferredNavApp);
 
   const handleSave = () => {
-    setStoredGoogleApiKey(apiKey);
+    setStoredTomTomApiKey(tomtomKey);
+    setStoredGoogleApiKey(googleKey);
     setPreferredNavApp(navApp);
-    onSaved(navApp, Boolean(apiKey.trim()));
+    onSaved(navApp, Boolean(tomtomKey.trim()), Boolean(googleKey.trim()));
     onClose();
   };
 
@@ -39,14 +53,63 @@ export function SettingsModal({ hasServerGoogleKey, onClose, onSaved }: Settings
         </div>
 
         <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
+          {/* TomTom (Free, No Credit Card) */}
           <div>
-            <label htmlFor="google-api-key-input" className="field-label" style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-              <KeyRound size={16} style={{ color: 'var(--accent-taxi)' }} />
-              מפתח Google Maps API (לעומסי תנועה בזמן אמת)
+            <label
+              htmlFor="tomtom-api-key-input"
+              className="field-label"
+              style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}
+            >
+              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                <Sparkles size={16} style={{ color: 'var(--status-green)' }} />
+                מפתח TomTom API (תנועה חיה — ללא כרטיס אשראי!)
+              </span>
+            </label>
+            {hasServerTomTomKey && (
+              <div className="alert alert-info" style={{ marginBottom: 8 }}>
+                כבר מוגדר מפתח TomTom בשרת! אפשר להשאיר ריק.
+              </div>
+            )}
+            <div className="input-row">
+              <input
+                id="tomtom-api-key-input"
+                type="password"
+                dir="ltr"
+                className="text-input"
+                placeholder="הדבק כאן מפתח TomTom..."
+                value={tomtomKey}
+                onChange={(e) => setTomtomKey(e.target.value)}
+              />
+            </div>
+            <p className="field-help">
+              <strong>מומלץ (חינמי ללא כרטיס אשראי):</strong> נרשמים בדקה עם אימייל ב-
+              <a
+                href="https://developer.tomtom.com/"
+                target="_blank"
+                rel="noopener noreferrer"
+                style={{ color: 'var(--accent-taxi)', marginInline: 4, display: 'inline-flex', alignItems: 'center', gap: 3 }}
+              >
+                developer.tomtom.com
+                <ExternalLink size={12} />
+              </a>
+              ← נכנסים ל-Dashboard ← מעתיקים את ה-API Key ומדביקים כאן. כולל אלפי חישובי מסלול
+              בחודש עם פקקים ועומסי תנועה בזמן אמת בישראל.
+            </p>
+          </div>
+
+          {/* Google Maps (Optional alternative) */}
+          <div>
+            <label
+              htmlFor="google-api-key-input"
+              className="field-label"
+              style={{ display: 'flex', alignItems: 'center', gap: 6 }}
+            >
+              <KeyRound size={16} style={{ color: 'var(--text-secondary)' }} />
+              או: מפתח Google Maps API (אופציונלי)
             </label>
             {hasServerGoogleKey && (
               <div className="alert alert-info" style={{ marginBottom: 8 }}>
-                כבר מוגדר מפתח Google Maps בשרת! אפשר להשאיר את השדה ריק.
+                כבר מוגדר מפתח Google Maps בשרת!
               </div>
             )}
             <div className="input-row">
@@ -56,15 +119,13 @@ export function SettingsModal({ hasServerGoogleKey, onClose, onSaved }: Settings
                 dir="ltr"
                 className="text-input"
                 placeholder="AIzaSy..."
-                value={apiKey}
-                onChange={(e) => setApiKey(e.target.value)}
+                value={googleKey}
+                onChange={(e) => setGoogleKey(e.target.value)}
               />
             </div>
             <p className="field-help">
-              כאשר מוזן מפתח מ-Google Cloud (עם הרשאות <strong>Routes API</strong>,{' '}
-              <strong>Places API New</strong> ו-<strong>Geocoding API</strong>), האפליקציה מחשבת
-              את סדר התחנות לפי עומסי התנועה והפקקים בזמן אמת. ללא מפתח, האפליקציה פועלת מיד במנוע
-              החינמי לפי כבישים וזמן נסיעה רגיל.
+              דורש Routes API ו-Places API (New) ב-Google Cloud. אם לא מוזן אף מפתח, האפליקציה
+              עובדת אוטומטית במנוע החינמי של OpenStreetMap.
             </p>
           </div>
 

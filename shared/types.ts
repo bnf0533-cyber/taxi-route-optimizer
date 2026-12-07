@@ -9,7 +9,7 @@ export interface PlaceSuggestion {
   secondaryText?: string;
   lat?: number;
   lng?: number;
-  provider: 'google' | 'free';
+  provider: 'tomtom' | 'google' | 'free';
 }
 
 export interface StopInput {
@@ -49,7 +49,7 @@ export interface OptimizeRouteRequest {
 }
 
 export interface OptimizeRouteResponse {
-  provider: 'google' | 'free';
+  provider: 'tomtom' | 'google' | 'free';
   liveTraffic: boolean;
   orderedStops: OptimizedStop[];
   totalDurationSeconds: number;
@@ -78,4 +78,5 @@ export interface GeocodeBatchItemResult {
 
 export interface ServerConfigResponse {
   hasServerGoogleKey: boolean;
+  hasServerTomTomKey?: boolean;
 }

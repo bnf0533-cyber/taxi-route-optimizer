@@ -14,12 +14,34 @@ import {
 } from './browserProviders';
 import type { ParsedWhatsAppLine } from './whatsappParser';
 
+const STORAGE_TOMTOM_KEY = 'monit_hachama_tomtom_api_key';
 const STORAGE_GOOGLE_KEY = 'monit_hachama_google_api_key';
 const STORAGE_NAV_APP = 'monit_hachama_preferred_nav';
 
 export type PreferredNavApp = 'waze' | 'google';
 
 let backendAvailable: boolean | null = null;
+
+export function getStoredTomTomApiKey(): string {
+  try {
+    return localStorage.getItem(STORAGE_TOMTOM_KEY) || '';
+  } catch {
+    return '';
+  }
+}
+
+export function setStoredTomTomApiKey(key: string): void {
+  try {
+    const trimmed = key.trim();
+    if (trimmed) {
+      localStorage.setItem(STORAGE_TOMTOM_KEY, trimmed);
+    } else {
+      localStorage.removeItem(STORAGE_TOMTOM_KEY);
+    }
+  } catch {
+    // Ignore
+  }
+}
 
 export function getStoredGoogleApiKey(): string {
   try {
@@ -64,9 +86,13 @@ function buildHeaders(extra?: Record<string, string>): HeadersInit {
     'Content-Type': 'application/json',
     ...extra,
   };
-  const userKey = getStoredGoogleApiKey();
-  if (userKey) {
-    headers['X-Google-Api-Key'] = userKey;
+  const tomtomKey = getStoredTomTomApiKey();
+  if (tomtomKey) {
+    headers['X-TomTom-Api-Key'] = tomtomKey;
+  }
+  const googleKey = getStoredGoogleApiKey();
+  if (googleKey) {
+    headers['X-Google-Api-Key'] = googleKey;
   }
   return headers;
 }
@@ -77,13 +103,13 @@ export async function fetchServerConfig(): Promise<ServerConfigResponse> {
     const contentType = res.headers.get('content-type') || '';
     if (!res.ok || !contentType.includes('application/json')) {
       backendAvailable = false;
-      return { hasServerGoogleKey: false };
+      return { hasServerGoogleKey: false, hasServerTomTomKey: false };
     }
     backendAvailable = true;
     return (await res.json()) as ServerConfigResponse;
   } catch {
     backendAvailable = false;
-    return { hasServerGoogleKey: false };
+    return { hasServerGoogleKey: false, hasServerTomTomKey: false };
   }
 }
 
@@ -108,7 +134,11 @@ export async function fetchAutocomplete(query: string): Promise<PlaceSuggestion[
       // Fall through to browser provider
     }
   }
-  return browserAutocomplete(query, getStoredGoogleApiKey() || undefined);
+  return browserAutocomplete(
+    query,
+    getStoredGoogleApiKey() || undefined,
+    getStoredTomTomApiKey() || undefined
+  );
 }
 
 export async function fetchPlaceDetails(
@@ -137,7 +167,7 @@ export async function fetchReverseGeocode(lat: number, lng: number): Promise<str
       // Fall through
     }
   }
-  return browserReverseGeocode(lat, lng);
+  return browserReverseGeocode(lat, lng, getStoredTomTomApiKey() || undefined);
 }
 
 export async function fetchGeocodeBatch(
@@ -158,7 +188,11 @@ export async function fetchGeocodeBatch(
       // Fall through
     }
   }
-  return browserGeocodeBatch(items, getStoredGoogleApiKey() || undefined);
+  return browserGeocodeBatch(
+    items,
+    getStoredGoogleApiKey() || undefined,
+    getStoredTomTomApiKey() || undefined
+  );
 }
 
 export async function fetchOptimizeRoute(
@@ -178,5 +212,9 @@ export async function fetchOptimizeRoute(
       if (backendAvailable) throw err;
     }
   }
-  return browserOptimizeRoute(payload, getStoredGoogleApiKey() || undefined);
+  return browserOptimizeRoute(
+    payload,
+    getStoredGoogleApiKey() || undefined,
+    getStoredTomTomApiKey() || undefined
+  );
 }

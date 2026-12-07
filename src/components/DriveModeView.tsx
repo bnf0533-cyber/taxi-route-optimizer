@@ -66,7 +66,11 @@ export function DriveModeView({
               ערוך כתובות
             </button>
             <span className={`engine-badge ${route.liveTraffic ? 'live' : ''}`}>
-              {route.liveTraffic ? 'תנועה בזמן אמת (Google)' : 'מסלול כבישים רגיל (חינמי)'}
+              {route.liveTraffic
+                ? route.provider === 'tomtom'
+                  ? 'תנועה בזמן אמת (TomTom)'
+                  : 'תנועה בזמן אמת (Google)'
+                : 'מסלול כבישים רגיל (חינמי)'}
             </span>
           </div>
 
@@ -80,7 +84,7 @@ export function DriveModeView({
           {!route.liveTraffic && !route.warning && (
             <div className="alert alert-info">
               <span>
-                המסלול מסודר לפי כבישים וזמן נסיעה רגיל. לחישוב לפי פקקים בזמן אמת — הזן מפתח Google Maps בהגדרות (למעלה משמאל).
+                המסלול מסודר לפי כבישים וזמן נסיעה רגיל. לחישוב לפי פקקים בזמן אמת (חינם ללא כרטיס אשראי) — הזן מפתח TomTom בהגדרות (למעלה משמאל).
               </span>
             </div>
           )}

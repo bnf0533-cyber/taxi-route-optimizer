@@ -24,6 +24,7 @@ import {
   fetchServerConfig,
   getPreferredNavApp,
   getStoredGoogleApiKey,
+  getStoredTomTomApiKey,
   type PreferredNavApp,
 } from './utils/api';
 
@@ -69,6 +70,8 @@ const DEMO_STOPS: StopInput[] = [
 
 export function App() {
   const [hasServerGoogleKey, setHasServerGoogleKey] = useState(false);
+  const [hasServerTomTomKey, setHasServerTomTomKey] = useState(false);
+  const [hasClientTomTomKey, setHasClientTomTomKey] = useState(() => Boolean(getStoredTomTomApiKey()));
   const [hasClientGoogleKey, setHasClientGoogleKey] = useState(() => Boolean(getStoredGoogleApiKey()));
   const [preferredNav, setPreferredNav] = useState<PreferredNavApp>(getPreferredNavApp);
 
@@ -88,11 +91,16 @@ export function App() {
   const [showWhatsAppModal, setShowWhatsAppModal] = useState(false);
   const [showSettingsModal, setShowSettingsModal] = useState(false);
 
+  const hasTomTomLive = hasServerTomTomKey || hasClientTomTomKey;
   const hasGoogleLive = hasServerGoogleKey || hasClientGoogleKey;
+  const hasAnyLiveTraffic = hasTomTomLive || hasGoogleLive;
 
   useEffect(() => {
     fetchServerConfig()
-      .then((cfg) => setHasServerGoogleKey(cfg.hasServerGoogleKey))
+      .then((cfg) => {
+        setHasServerGoogleKey(cfg.hasServerGoogleKey);
+        setHasServerTomTomKey(Boolean(cfg.hasServerTomTomKey));
+      })
       .catch(() => {});
   }, []);
 
@@ -255,11 +263,15 @@ export function App() {
           <div className="header-actions">
             <button
               type="button"
-              className={`engine-badge ${hasGoogleLive ? 'live' : ''}`}
+              className={`engine-badge ${hasAnyLiveTraffic ? 'live' : ''}`}
               onClick={() => setShowSettingsModal(true)}
               title="הגדרות מנוע תנועה"
             >
-              {hasGoogleLive ? 'תנועה חיה (Google)' : 'מצב חינמי'}
+              {hasTomTomLive
+                ? 'תנועה חיה (TomTom)'
+                : hasGoogleLive
+                  ? 'תנועה חיה (Google)'
+                  : 'מצב חינמי'}
             </button>
             <button
               id="btn-open-settings"
@@ -539,10 +551,12 @@ export function App() {
       {showSettingsModal && (
         <SettingsModal
           hasServerGoogleKey={hasServerGoogleKey}
+          hasServerTomTomKey={hasServerTomTomKey}
           onClose={() => setShowSettingsModal(false)}
-          onSaved={(nav, hasKey) => {
+          onSaved={(nav, hasTomTomKey, hasGoogleKey) => {
             setPreferredNav(nav);
-            setHasClientGoogleKey(hasKey);
+            setHasClientTomTomKey(hasTomTomKey);
+            setHasClientGoogleKey(hasGoogleKey);
           }}
         />
       )}

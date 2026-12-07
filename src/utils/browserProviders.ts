@@ -10,6 +10,12 @@ import type {
 } from '../../shared/types';
 import { decodePolyline } from '../../server/polyline';
 import { calculatePathCost, solveTspPath } from '../../server/tspSolver';
+import {
+  tomtomAutocomplete,
+  tomtomGeocode,
+  tomtomOptimizeRoute,
+  tomtomReverseGeocode,
+} from './tomtomProvider';
 import type { ParsedWhatsAppLine } from './whatsappParser';
 
 const ISRAEL_BBOX = '34.2,29.4,35.9,33.4';
@@ -122,9 +128,22 @@ function classifyTraffic(durationSec: number, staticDurationSec?: number): { lev
   return { level: 'low', delaySec };
 }
 
-export async function browserAutocomplete(query: string, googleKey?: string): Promise<PlaceSuggestion[]> {
+export async function browserAutocomplete(
+  query: string,
+  googleKey?: string,
+  tomtomKey?: string
+): Promise<PlaceSuggestion[]> {
   const trimmed = query.trim();
   if (trimmed.length < 2) return [];
+
+  if (tomtomKey) {
+    try {
+      const results = await tomtomAutocomplete(trimmed, tomtomKey);
+      if (results.length > 0) return results;
+    } catch {
+      // Fallback
+    }
+  }
 
   if (googleKey) {
     try {
@@ -253,7 +272,18 @@ export async function browserPlaceDetails(
   };
 }
 
-export async function browserReverseGeocode(lat: number, lng: number): Promise<string> {
+export async function browserReverseGeocode(
+  lat: number,
+  lng: number,
+  tomtomKey?: string
+): Promise<string> {
+  if (tomtomKey) {
+    try {
+      return await tomtomReverseGeocode(lat, lng, tomtomKey);
+    } catch {
+      // Fallback
+    }
+  }
   try {
     const url = new URL('https://nominatim.openstreetmap.org/reverse');
     url.searchParams.set('lat', String(lat));
@@ -301,14 +331,23 @@ async function browserGoogleTextGeocode(
 
 export async function browserGeocodeBatch(
   items: ParsedWhatsAppLine[],
-  googleKey?: string
+  googleKey?: string,
+  tomtomKey?: string
 ): Promise<GeocodeBatchItemResult[]> {
   const results: GeocodeBatchItemResult[] = [];
   for (let i = 0; i < Math.min(items.length, 25); i++) {
     const item = items[i];
     let resolved: { address: string; lat: number; lng: number } | null = null;
 
-    if (googleKey) {
+    if (tomtomKey) {
+      try {
+        resolved = await tomtomGeocode(item.query, tomtomKey);
+      } catch {
+        resolved = null;
+      }
+    }
+
+    if (!resolved && googleKey) {
       try {
         resolved = await browserGoogleTextGeocode(item.query, googleKey);
       } catch {
@@ -640,8 +679,21 @@ async function browserFreeOptimize(
 
 export async function browserOptimizeRoute(
   payload: OptimizeRouteRequest,
-  googleKey?: string
+  googleKey?: string,
+  tomtomKey?: string
 ): Promise<OptimizeRouteResponse> {
+  if (tomtomKey) {
+    try {
+      return await tomtomOptimizeRoute(payload.start, payload.stops, payload.end, tomtomKey);
+    } catch {
+      if (!googleKey) {
+        const fallback = await browserFreeOptimize(payload.start, payload.stops, payload.end);
+        fallback.warning =
+          'לא ניתן היה להתחבר ל-TomTom API (בדוק את המפתח בהגדרות) — המסלול חושב במנוע החינמי.';
+        return fallback;
+      }
+    }
+  }
   if (googleKey && payload.preferGoogle !== false) {
     try {
       return await browserGoogleOptimize(payload.start, payload.stops, payload.end, googleKey);
